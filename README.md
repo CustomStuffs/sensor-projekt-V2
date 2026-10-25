@@ -25,7 +25,7 @@ Remote access via Tailscale VPN — no port forwarding, no auth layer needed.
 | Motion | PIR, GP11 (also wake IRQ), power-gated by GP12 | W3 (J4) | boolean |
 | Water level | Float switch, GP16 | W4 (J5) | float |
 | Probe temperature | NTC → ADS1115 AIN1 | J8 pins 3/4 | °C (for compensation) |
-| EC | **not on the v1 board** (LMP91200 is EOL; firmware driver exists, keep `ec` disabled) | — | µS/cm |
+| EC | Atlas EZO-EC on an electrically isolated carrier, I2C0 (GP4/5) | J11 holes 1, 2, 14, 15 (off-board module) | µS/cm |
 
 All sensor fields are nullable — unconnected sensors send `null`.
 

@@ -30,7 +30,8 @@ I2C Bus (GP2/GP3, 4.7kΩ pullups to 3V3_DIG)
   ├── ADS1115  addr 0x48 (ADDR pin → GND)
   └── VEML7700 addr 0x10 (fixed; no ADDR pin)
 
-SPI Bus (GP4/GP5/GP6/GP7): not used in v1 — reserved on J11 for the v2 EC front-end
+I2C0 (GP4/GP5 on J11 holes 1/2, 4.7 kΩ pull-ups in the harness)
+  └── Atlas EZO-EC on its isolated carrier, addr 0x64 (off-board, EC)
 
 1-Wire (GP8, 4.7kΩ pullup to 3V3_DIG)
   └── DS18B20 temperature sensor (Wago port 1)
@@ -44,7 +45,7 @@ GPIO direct:
   GP15 ── Relay 2 driver (→ Q3 BC817 base)
   GP16 ── Wago port 4 signal (generic)
   GP17 ── Wago port 5 signal (generic)
-  GP4–GP7, GP18–GP22, GP26–GP28, RUN ── J11 spare-GPIO solder holes (GP4–GP7 reserved for the v2 EC front-end SPI)
+  GP4–GP7, GP18–GP22, GP26–GP28, RUN ── J11 spare-GPIO solder holes (GP4/GP5 = I2C0 for the EZO-EC, GP26 = soil sensor)
 ```
 
 ---
@@ -111,18 +112,31 @@ This makes the potential difference between NODE_A and the surrounding copper al
 
 ---
 
-## EC Measurement — not in v1
+## EC Measurement — external Atlas EZO-EC on J11
 
-> The LMP91200 EC front-end is EOL/unavailable (May 2026). In v1 it is **removed from the
-> schematic and the board**, together with its PWM RC filters and decoupling (U3, R15, R16,
-> C3, C4, C5; Sep 2026). GP13/GP14 are unused. v2 plans an AD5933 impedance converter
-> (own excitation, I2C/SPI); GP4–GP7 stay free on J11 for it. The designators U3, R15, R16,
-> C3, C4, C5 are retired, not reused.
+> The on-board LMP91200 front-end is EOL/unavailable (May 2026) and was **removed from the
+> schematic and the board** together with its PWM RC filters and decoupling (U3, R15, R16,
+> C3, C4, C5; Sep 2026). Those designators are retired, not reused. GP13/GP14 are unused.
+>
+> EC is a requirement, so v1 measures it with an off-board **Atlas Scientific EZO-EC** on the
+> **Electrically Isolated EZO Carrier Board** (Sep 2026). No PCB change: the carrier connects
+> to the J11 solder holes on I2C0. The isolation is mandatory because the EC and pH probes
+> share the same water; a non-isolated EC excitation would couple into the pH input.
 
 ```
-EC 4-wire terminal (J8, Wago 2601-1104 push-in):
-  Pin 1 (White) ── not connected in v1 (was EC Working Electrode)
-  Pin 2 (Yellow) ── not connected in v1 (was EC Reference Electrode)
+J11 hole 1  (GP4, I2C0 SDA) ── carrier SDA   + 4.7 kΩ pull-up to 3V3_DIG (in the harness)
+J11 hole 2  (GP5, I2C0 SCL) ── carrier SCL   + 4.7 kΩ pull-up to 3V3_DIG (in the harness)
+J11 hole 14 (3V3_DIG)       ── carrier VCC   (shared with the soil sensor)
+J11 hole 15 (GND)           ── carrier GND
+EC probe (K 1.0)            ── carrier SMA socket (isolated side)
+```
+
+EZO-EC I2C address 0x64 (default). The EC probe does not use J8; J8 pins 1/2 stay unconnected.
+
+J8 (Wago 2601-1104 push-in), NTC probe only:
+```
+  Pin 1 (White) ── not connected (was EC Working Electrode)
+  Pin 2 (Yellow) ── not connected (was EC Reference Electrode)
   Pin 3 (Red)   ── NTC thermistor signal → NODE_NTC
   Pin 4 (Black) ── NTC GND → GND_ANA
 ```
@@ -215,7 +229,7 @@ K2 COM ── R20(100Ω) ── C20(100nF) ── K2 NO
 | W6 (J7) | K1 NO | K1 COM | K1 NC | Relay 1 SPDT contacts — **MAINS, 230 VAC / 5 A** |
 | W7 (J10) | K2 NC | K2 COM | K2 NO | Relay 2 SPDT contacts — **MAINS, 230 VAC / 5 A** |
 
-- **J8** (4-pole, label `J8  EC W Y R B`): pin 1 and 2 not connected (were EC WE/RE), pin 3 NTC+ → NODE_NTC, pin 4 NTC– → GND_ANA.
+- **J8** (4-pole, label `J8  EC W Y R B`): pin 1 and 2 not connected (were EC WE/RE; EC now uses the EZO-EC on J11), pin 3 NTC+ → NODE_NTC, pin 4 NTC– → GND_ANA.
 - **J9** (2-pole, label `5V IN`): pin 1 VSYS, pin 2 GND.
 
 All actuator and sensor connections use push-in Wago terminals for a consistent interface. W1–W5 are SELV sensor ports (Wago 2601-1103, 3.5 mm), J8/J9 are Wago 2601-1104/-1102 from the same push-in family; W6/W7 are mains-rated 3-pole THT terminals (Wago 236-403, 5 mm, 2.5 mm²) in the separate MAINS zone.
