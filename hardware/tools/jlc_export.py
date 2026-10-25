@@ -1,10 +1,15 @@
-"""JLCPCB fabrication + SMD assembly files for sensor_hub.kicad_pcb.
-Run from the repo root:  python3 hardware/tools/jlc_export.py
+"""JLCPCB fabrication + assembly files for sensor_hub.kicad_pcb.
+Run from the repo root:  python3 hardware/tools/jlc_export.py [--full]
 Writes hardware/fab/: gerbers.zip (Gerbers + drill), bom_jlc.csv, cpl_jlc.csv.
 
-Only SMD parts are assembled by JLCPCB; THT parts (Pico sockets, relays, Wago
-terminals, BNC, X2 caps, UART header) are hand-soldered. DNP parts are skipped.
-LCSC numbers checked against JLCPCB stock on 2026-09-28."""
+Default: only SMD parts are assembled by JLCPCB; THT parts (Pico sockets, relays,
+Wago terminals, BNC, X2 caps, UART header) are hand-soldered. DNP parts are skipped.
+--full: also the THT parts (JLC Standard PCBA, THT assembly), written to
+bom_jlc_full.csv / cpl_jlc_full.csv. U1 (Pico WH) is fitted as two 1x20 female
+headers U1A/U1B; the Pico itself is plugged in by hand.
+LCSC numbers checked against JLCPCB stock on 2026-09-28 (BC817-40 on 2026-10-24,
+THT parts on 2026-10-25). SMD rotation offsets checked against JLCPCB's placement
+preview on 2026-10-07; THT rotations NOT yet checked (see ROT_THT)."""
 import csv, os, subprocess, sys, tempfile, zipfile
 from collections import defaultdict
 import pcbnew
@@ -25,7 +30,7 @@ LCSC = {
     ("100R", "R_1206_3216Metric"): "C17901",           # base  1206W4F1000T5E 200 V
     ("BAV99", "SOT-23"): "C2500",                      # base  BAV99,215
     ("1N4148W", "D_SOD-123"): "C81598",                # base
-    ("BC817-40", "SOT-23"): "C52801",                  # ext   BC817-40,215 (Nexperia)
+    ("BC817-40", "SOT-23"): "C545563",                 # ext   (C52801 Nexperia ran out of stock)
     ("BSS84PXUMA1", "SOT-23"): "C152212",              # ext   BSS84PH6327 (same Infineon die)
     ("ADS1115IDGSR", "MSOP-10_3x3mm_P0.5mm"): "C37593",  # ext
     ("AD8603AUJZ", "TSOT-23-5"): "C14937",             # ext   AD8603AUJZ-REEL7
@@ -33,37 +38,87 @@ LCSC = {
     ("VEML7700-TT", "VEML7700_TT"): "C1850416",        # ext
 }
 
+# footprint name -> degrees added to KiCad's rotation so JLC's part model lands pin 1 on pad 1
+# (JLC models are drawn in other orientations; passives, SOD-123 and VEML7700 match as is)
+ROT = {
+    "SOT-23": 180,                                     # D1, Q1-Q3
+    "TSOT-23-5": 180,                                  # U4
+    "SOT-23-5": 270,                                   # U5
+    "MSOP-10_3x3mm_P0.5mm": 270,                       # U2
+}
+
+# THT parts for --full, keyed by footprint name (board values can lag behind the
+# fitted part, e.g. J1) -> (comment, LCSC part number).  All JLC "extended".
+LCSC_THT = {
+    "RaspberryPi_Pico_Common_THT": ("Pico socket 1x20 female 2.54mm H8.5", "C2905423"),        # Kinghelm KH-2.54FH-1X20P-H8.5, x2 per board
+    "Relay_SPDT_Omron_G2RL-1-E": ("G2RL-1-E DC5", "C1524515"),                                  # Omron, reinforced insulation, do not substitute
+    "BNC_TEConnectivity_1478035_Horizontal": ("BNC Radiall R141426168", "C3174843"),            # pre-order (TE 1-1478035-0 obsolete)
+    "TerminalBlock_WAGO_2601-1103_1x03_P3.50mm_Horizontal": ("WAGO 2601-1103", "C7472698"),     # pre-order on 2026-10-25
+    "TerminalBlock_WAGO_2601-1104_1x04_P3.50mm_Horizontal": ("WAGO 2601-1104", "C7472748"),
+    "TerminalBlock_WAGO_2601-1102_1x02_P3.50mm_Horizontal": ("WAGO 2601-1102", "C7509568"),
+    "TerminalBlock_WAGO_236-403_1x03_P5.00mm_45Degree": ("WAGO 236-403", "C3820233"),
+    "C_Rect_L13.0mm_W6.0mm_P10.00mm_FKS3_FKP3_MKS4": ("100nF X2 275VAC R46KF310000M1M", "C183560"),
+    "PinHeader_1x04_P2.54mm_Vertical": ("Header 1x4 2.54mm", "C2905435"),                        # Kinghelm KH-2.54PH180-1X4P
+}
+
+# footprint name -> degrees added for THT parts.  All 0 = KiCad rotation as is; NOT
+# verified yet: check every THT part in JLCPCB's placement preview (pin 1, Wago wire
+# entry toward the board edge, BNC centre pin on the square pad) and fill this in.
+ROT_THT = {}
+
+FULL = "--full" in sys.argv
+
 b = pcbnew.LoadBoard(F)
 os.makedirs(OUT, exist_ok=True)
 
-smd = []
+# (designator, comment, footprint, lcsc, x_mm, y_mm, layer, rotation)
+parts = []
 for f in b.GetFootprints():
-    if not f.GetAttributes() & pcbnew.FP_SMD or f.IsDNP() or f.IsExcludedFromBOM():
+    if f.IsDNP() or f.IsExcludedFromBOM():
         continue
-    key = (f.GetValue(), str(f.GetFPID().GetLibItemName()))
-    if key not in LCSC:
-        sys.exit("no LCSC part for %s %s" % (f.GetReference(), key))
-    smd.append((f, key))
+    ref, fp = f.GetReference(), str(f.GetFPID().GetLibItemName())
+    p, rot = f.GetPosition(), f.GetOrientationDegrees()
+    layer = "Top" if f.GetLayer() == pcbnew.F_Cu else "Bottom"
+    if f.GetAttributes() & pcbnew.FP_SMD:
+        key = (f.GetValue(), fp)
+        if key not in LCSC:
+            sys.exit("no LCSC part for %s %s" % (ref, key))
+        parts.append((ref, key[0], fp, LCSC[key], pcbnew.ToMM(p.x), pcbnew.ToMM(p.y), layer, (rot + ROT.get(fp, 0)) % 360))
+        continue
+    if not FULL:
+        continue
+    if fp not in LCSC_THT:
+        sys.exit("no LCSC part for THT %s %s" % (ref, fp))
+    comment, lcsc = LCSC_THT[fp]
+    if fp == "RaspberryPi_Pico_Common_THT":
+        # one female header per pin row: pads 1-20 -> U1A, 21-40 -> U1B, placed at the row centre
+        for suffix, nums in (("A", range(1, 21)), ("B", range(21, 41))):
+            pads = [q for q in f.Pads() if q.GetNumber() in {str(n) for n in nums}]
+            x = sum(pcbnew.ToMM(q.GetPosition().x) for q in pads) / len(pads)
+            y = sum(pcbnew.ToMM(q.GetPosition().y) for q in pads) / len(pads)
+            parts.append((ref + suffix, comment, "PinSocket_1x20_P2.54mm_Vertical", lcsc, x, y, layer, (rot + 90 + ROT_THT.get(fp, 0)) % 360))
+        continue
+    parts.append((ref, comment, fp, lcsc, pcbnew.ToMM(p.x), pcbnew.ToMM(p.y), layer, (rot + ROT_THT.get(fp, 0)) % 360))
+
+suffix = "_full" if FULL else ""
 
 # ── BOM: Comment, Designator, Footprint, LCSC Part # ──────────────────────────
 groups = defaultdict(list)
-for f, key in smd:
-    groups[key].append(f.GetReference())
-nat = lambda r: (r.rstrip("0123456789"), int(r[len(r.rstrip("0123456789")):] or 0))
-with open(os.path.join(OUT, "bom_jlc.csv"), "w", newline="") as fh:
+for d, comment, fp, lcsc, *_ in parts:
+    groups[(comment, fp, lcsc)].append(d)
+nat = lambda r: (r.rstrip("0123456789AB"), int(r.rstrip("AB")[len(r.rstrip("0123456789AB")):] or 0), r)
+with open(os.path.join(OUT, "bom_jlc%s.csv" % suffix), "w", newline="") as fh:
     w = csv.writer(fh)
     w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
     for key in sorted(groups, key=lambda k: nat(sorted(groups[k], key=nat)[0])):
-        w.writerow([key[0], ",".join(sorted(groups[key], key=nat)), key[1], LCSC[key]])
+        w.writerow([key[0], ",".join(sorted(groups[key], key=nat)), key[1], key[2]])
 
 # ── CPL: Designator, Mid X, Mid Y, Layer, Rotation (KiCad pos convention, Y up) ──
-with open(os.path.join(OUT, "cpl_jlc.csv"), "w", newline="") as fh:
+with open(os.path.join(OUT, "cpl_jlc%s.csv" % suffix), "w", newline="") as fh:
     w = csv.writer(fh)
     w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
-    for f, _ in sorted(smd, key=lambda s: nat(s[0].GetReference())):
-        p = f.GetPosition()
-        w.writerow([f.GetReference(), "%.4fmm" % pcbnew.ToMM(p.x), "%.4fmm" % -pcbnew.ToMM(p.y),
-                    "Top" if f.GetLayer() == pcbnew.F_Cu else "Bottom", "%g" % (f.GetOrientationDegrees() % 360)])
+    for d, _, _, _, x, y, layer, rot in sorted(parts, key=lambda s: nat(s[0])):
+        w.writerow([d, "%.4fmm" % x, "%.4fmm" % -y, layer, "%g" % rot])
 
 # ── Gerbers + drill -> gerbers.zip ────────────────────────────────────────────
 with tempfile.TemporaryDirectory() as tmp:
@@ -77,5 +132,7 @@ with tempfile.TemporaryDirectory() as tmp:
             z.write(os.path.join(tmp, n), n)
         names = z.namelist()
 
-print("SMD parts: %d in %d BOM lines" % (len(smd), len(groups)))
+print("%s parts: %d in %d BOM lines -> bom_jlc%s.csv, cpl_jlc%s.csv" % ("SMD+THT" if FULL else "SMD", len(parts), len(groups), suffix, suffix))
+if FULL:
+    print("THT rotations not verified: check every THT part in JLCPCB's placement preview before ordering")
 print("gerbers.zip:", ", ".join(names))
