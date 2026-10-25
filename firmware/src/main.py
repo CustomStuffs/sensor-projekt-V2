@@ -3,10 +3,10 @@
 import gc
 import json
 import time
-from machine import I2C, SPI, Pin, PWM
+from machine import I2C, Pin
 
 from drivers.ads1115 import ADS1115
-from drivers.lmp91200 import LMP91200
+from drivers.ezo import EZO
 from drivers.relay import Relay
 import sensors.ph as ph_sensor
 import sensors.ec as ec_sensor
@@ -33,7 +33,7 @@ def load_config():
 
 def init_hardware(cfg):
     s = cfg["sensors"]
-    ads = lmp = pwm_a = pwm_b = i2c = None
+    ads = ezo = i2c = None
 
     needs_ads = s.get("ph", {}).get("enabled") or s.get("probe_temp", {}).get("enabled")
     needs_i2c = needs_ads or s.get("light", {}).get("enabled")
@@ -43,31 +43,24 @@ def init_hardware(cfg):
             ads = ADS1115(i2c)
 
     if s.get("ec", {}).get("enabled"):
-        spi = SPI(0, baudrate=1_000_000, polarity=0, phase=0,
-                  sck=Pin(6), mosi=Pin(5), miso=Pin(4))
-        cs = Pin(7, Pin.OUT, value=1)
-        lmp = LMP91200(spi, cs)
-        pwm_a = PWM(Pin(13), freq=2000, duty_u16=0)
-        pwm_b = PWM(Pin(14), freq=2000, duty_u16=0)
+        # EZO-EC on the isolated carrier, own bus on the J11 holes (GP4 SDA, GP5 SCL)
+        ezo = EZO(I2C(0, sda=Pin(4), scl=Pin(5), freq=100_000), addr=s["ec"].get("i2c_addr", 0x64))
 
     if s.get("motion", {}).get("enabled"):
         motion_sensor.start(warmup_s=s["motion"].get("warmup_s", 60))
 
     max_on_s = cfg["relay"]["max_on_duration_s"]
     relays = {n: Relay(pin_num=pin, max_on_s=max_on_s) for n, pin in RELAY_PINS.items()}
-    return ads, lmp, pwm_a, pwm_b, relays, i2c
+    return ads, ezo, relays, i2c
 
 
-def read_all_sensors(cfg, ads, lmp, pwm_a, pwm_b, i2c):
+def read_all_sensors(cfg, ads, ezo, i2c):
     s = cfg["sensors"]
     cal = cfg["calibration"]
     reading = {}
 
     if s["ph"]["enabled"]:
         reading["ph"] = ph_sensor.read(ads, cal["ph"], channel=s["ph"]["ads_channel"])
-
-    if s["ec"]["enabled"]:
-        reading["ec_us"] = ec_sensor.read(ads, lmp, cal["ec"], pwm_a, pwm_b)
 
     if s["temperature"]["enabled"]:
         reading["temp_c"] = temp_sensor.read()
@@ -93,6 +86,9 @@ def read_all_sensors(cfg, ads, lmp, pwm_a, pwm_b, i2c):
 
     if s.get("water_level", {}).get("enabled"):
         reading["water_level"] = water_level_sensor.read(s["water_level"])
+
+    if s["ec"]["enabled"]:   # after the temperature sensors: EZO compensates with the water temperature
+        reading["ec_us"] = ec_sensor.read(ezo, temp_c=reading.get(s["ec"].get("temp_field", "probe_temp_c")))
 
     reading["ts"] = time.time()
     return reading
@@ -146,7 +142,7 @@ def main():
                 led.value(0); time.sleep_ms(100)
             time.sleep_ms(2000)
 
-    ads, lmp, pwm_a, pwm_b, relays, i2c = init_hardware(cfg)
+    ads, ezo, relays, i2c = init_hardware(cfg)
     buf = RingBuffer(max_slots=cfg["storage"]["buffer_slots"])
 
     interval_s = cfg["poll_interval_s"]
@@ -155,7 +151,7 @@ def main():
     while True:
         try:
             led.value(1)
-            reading = read_all_sensors(cfg, ads, lmp, pwm_a, pwm_b, i2c)
+            reading = read_all_sensors(cfg, ads, ezo, i2c)
             print("Reading:", reading)
 
             commands, new_cfg = run_upload_cycle(cfg, reading, buf, ack_id)

@@ -53,40 +53,35 @@ This is a classic **2-point linear calibration** between pH 4 and pH 7.
 
 ## 2. EC / Conductivity Sensor
 
-> **Not available on the v1 board.** The LMP91200 front-end was removed (EOL); GP13/GP14 are unconnected and ADS1115 AIN3 is not wired. A v2 board with an AD5933 is planned. The procedure below applies once an EC front-end exists.
+**Hardware:** Atlas Scientific **EZO-EC** on the **Electrically Isolated EZO Carrier Board**, K 1.0 probe on the carrier's SMA socket. The carrier connects to the J11 solder holes: 1 = GP4 (SDA), 2 = GP5 (SCL), 14 = 3.3 V, 15 = GND. Firmware talks to it on I2C0 at address 0x64 (`sensors.ec.i2c_addr` = 100). The isolation is required: the EC and pH probes sit in the same water, and a non-isolated EC excitation would shift the pH reading.
 
-**Hardware (as originally designed):** LMP91200 AFE + ADS1115 AIN3 (signal) + AIN1 (NTC temperature compensation), excitation via complementary PWM on GP13/GP14.
+Add 4.7 kΩ pull-ups from GP4 and GP5 to 3.3 V at J11 (the board has none on I2C0).
 
-**Current firmware model** (`sensors/ec.py`):
+**Calibration lives on the EZO**, not in `config.json`. The firmware only passes the water temperature for compensation (`sensors.ec.temp_field`, default `probe_temp_c`) and reads EC in µS/cm (`sensors/ec.py`, `drivers/ezo.py`).
+
+### One-time setup: switch the EZO to I2C
+
+The EZO-EC ships in UART mode (LED green). Before seating it on the carrier: power off, short **PGND** to **TX**, power on, wait for the LED to turn **blue**, remove the short. Blue = I2C mode at the default address 0x64.
+
+### Calibration procedure (from the REPL)
+
+Stop the main loop (`tools/repl.sh`, Ctrl-C), then:
+
 ```python
-cal = {
-    "cell_constant": float,   # K in cm⁻¹
-    "ref_voltage": float,     # usually 1.65 V
-    "ref_temp_c": float       # usually 25.0
-}
+from machine import I2C, Pin
+from drivers.ezo import EZO
+ezo = EZO(I2C(0, sda=Pin(4), scl=Pin(5), freq=100_000))
+ezo.command("i")               # -> "?i,EC,<fw version>": wiring and I2C mode OK
+ezo.command("K,1.0")           # probe cell constant (match the probe you bought)
+ezo.command("Cal,clear")
+ezo.command("Cal,dry", 600)    # probe dry, in air
+ezo.command("T,25.0")          # or the solution's actual temperature
+ezo.command("Cal,1413", 600)   # single point: probe in 1413 µS/cm solution, reading stable
+ezo.command("Cal,?")           # -> "?Cal,1"
+ezo.command("R", 600)          # check: ~1413
 ```
-Temperature compensation is already implemented at 2 %/°C relative to `ref_temp_c`.
 
-### Recommended procedure
-
-1. **Prepare**
-   - Standard solutions, e.g. 1413 µS/cm (and optionally 12.88 mS/cm for a second point).
-   - Distilled / deionized water for rinsing.
-   - Ensure the sensor is clean and free of air bubbles.
-
-2. **Dry / zero point (optional but recommended)**
-   - Hold the probe in air (completely dry).
-   - Confirm near-zero reading.
-
-3. **Calibration steps**
-   - Rinse thoroughly with distilled water until the reading is very low.
-   - Immerse in the 1413 µS/cm solution. Gently move the probe to remove bubbles.
-   - Wait for temperature equilibrium and stable voltage.
-   - Record the raw voltage / calculate the required `cell_constant` so that the compensated result equals 1413 µS/cm at the measured temperature.
-   - For higher accuracy, repeat with a second standard (e.g. 12.88 mS/cm) and average or use a linear fit.
-
-4. **Temperature**
-   - The NTC on AIN1 already provides compensation. Make sure the NTC is thermally coupled to the conductivity cell.
+For a two-point calibration use `Cal,low,12880` then `Cal,high,80000` (Atlas' values for a K 1.0 probe) instead of the single point. Rinse with distilled water between solutions, move the probe to shake off air bubbles, and wait for a stable reading before each `Cal`.
 
 **Frequency:** Every 2–4 weeks or when readings look suspicious.
 
@@ -166,11 +161,11 @@ Goal: User only presses a button and follows simple on-screen instructions. All 
 
 ### Implementation notes for this project
 
-- Firmware already accepts calibration dictionaries for pH and EC.
+- Firmware already accepts calibration dictionaries for pH, soil and probe temperature; EC calibration is stored on the EZO-EC itself.
 - Extend `config.json` (or a separate `calibration.json`) with the fields shown above.
 - Add a command endpoint (similar to the existing relay commands) that puts the device into “calibration mode” and accepts the captured points.
 - On the dashboard side, a simple multi-step modal is enough; no complex state machine is required.
-- Always apply temperature compensation where possible (already present for EC).
+- Always apply temperature compensation where possible (EC: the EZO-EC compensates with the water temperature the firmware passes it).
 
 ---
 
@@ -201,7 +196,7 @@ Goal: User only presses a button and follows simple on-screen instructions. All 
 ## Related files in this repository
 
 - `firmware/src/sensors/ph.py` – 2-point pH math
-- `firmware/src/sensors/ec.py` – EC + NTC temperature compensation
+- `firmware/src/sensors/ec.py`, `firmware/src/drivers/ezo.py` – EZO-EC reading with temperature compensation
 - `firmware/tests/test_calibration.py` – unit tests for the calibration formulas
 - `firmware/src/config.json` – place to store calibration coefficients
 

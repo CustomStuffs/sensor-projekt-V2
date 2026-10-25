@@ -19,7 +19,7 @@
 
   "sensors": {
     "ph":          { "enabled": false, "ads_channel": 0 },
-    "ec":          { "enabled": false },
+    "ec":          { "enabled": false, "i2c_addr": 100, "temp_field": "probe_temp_c" },
     "temperature": { "enabled": false },
     "humidity":    { "enabled": true },
     "light":       { "enabled": false },
@@ -33,11 +33,6 @@
     "ph": {
       "v_at_ph4": 1.855,
       "v_at_ph7": 1.650
-    },
-    "ec": {
-      "cell_constant": 1.0,
-      "ref_voltage": 1.65,
-      "ref_temp_c": 25.0
     },
     "soil": {
       "dry_count": 65535,

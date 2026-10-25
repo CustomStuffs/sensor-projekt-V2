@@ -125,22 +125,9 @@ This runs `mpremote cp -r src/ :` then `mpremote reset`. After reset the device 
    - pH 7.00 buffer → record voltage as `v_at_ph7`
 3. The slope is `(7 - 4) / (v_at_ph7 - v_at_ph4)` — pH increases as voltage decreases.
 
-### EC (1-point calibration)
+### EC (EZO-EC)
 
-> Needs an EC front-end, which the v1 board does not have (LMP91200 removed, EOL). Keep `sensors.ec.enabled = false` on v1 hardware.
-
-1. Use 1413 µS/cm standard solution at a known temperature (25 °C ideal).
-2. Edit `config.json` → `calibration.ec`:
-
-```json
-"ec": {
-  "cell_constant": 1.0,
-  "ref_voltage": 1.65,
-  "ref_temp_c": 25.0
-}
-```
-
-3. Adjust `cell_constant` until the reported value matches 1413 µS/cm.
+Calibration is stored on the EZO-EC, not in `config.json`. Switch the EZO to I2C mode once, then calibrate from the REPL: see `docs/SENSOR_CALIBRATION.md` → EC.
 
 ### Soil moisture (2-point calibration)
 
@@ -189,13 +176,15 @@ Source: `hardware/docs/schematic.md` (v1 board).
 | GP1 | UART0 RX | Debug header HDR1 pin 2 |
 | GP2 | I2C1 SDA | ADS1115 (0x48) + VEML7700 (0x10); 4.7 kΩ pull-up R10 |
 | GP3 | I2C1 SCL | ADS1115 + VEML7700; 4.7 kΩ pull-up R11 |
-| GP4–GP7 | free | J11 solder holes 1–4; reserved for a v2 EC front-end. Not connected to anything on the v1 board — the LMP91200 SPI code in firmware has no hardware |
+| GP4 | I2C0 SDA | J11 hole 1: Atlas EZO-EC on its isolated carrier (0x64); add a 4.7 kΩ pull-up to 3.3 V |
+| GP5 | I2C0 SCL | J11 hole 2: EZO-EC; add a 4.7 kΩ pull-up to 3.3 V |
+| GP6, GP7 | free | J11 solder holes 3–4 |
 | GP8 | 1-Wire | DS18B20, Wago W1 (J2); 4.7 kΩ pull-up R5 |
 | GP9 | DHT_DATA | DHT22, Wago W2 (J3); 10 kΩ pull-up R6 |
 | GP10 | RELAY1_DRV | K1 via Q1 (BC817) + 1 kΩ R8 |
 | GP11 | PIR_OUT | PIR output + wake IRQ, Wago W3 (J4); 10 kΩ pull-up R9 |
 | GP12 | PIR_EN_N | PIR power gate Q2 (BSS84): LOW = PIR on; R17 pulls it off at boot |
-| GP13, GP14 | not connected | were the EC excitation PWM outputs; EC is not on the v1 board |
+| GP13, GP14 | not connected | were the LMP91200 EC excitation outputs (part EOL, removed) |
 | GP15 | RELAY2_DRV | K2 via Q3 (BC817) + 1 kΩ R18 |
 | GP16 | W4_SIG | Wago W4 (J5), generic digital (e.g. float switch) |
 | GP17 | W5_SIG | Wago W5 (J6), generic digital |

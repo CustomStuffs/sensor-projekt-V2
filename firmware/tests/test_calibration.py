@@ -1,5 +1,5 @@
 """
-Desktop unit tests for pH, EC, and soil calibration math.
+Desktop unit tests for pH, EC (EZO protocol), soil, probe temperature and light math.
 Run with: python3 firmware/tests/test_calibration.py
 No hardware required.
 """
@@ -36,6 +36,7 @@ if not hasattr(_time, "sleep_ms"):
 
 import sensors.ph as ph_sensor
 import sensors.ec as ec_sensor
+from drivers.ezo import EZO
 import sensors.soil as soil_sensor
 import sensors.probe_temp as probe_temp_sensor
 import sensors.light as light_sensor
@@ -56,14 +57,6 @@ class MockADS:
 
     def read_raw(self, channel):
         return self._r.get(channel, 0)
-
-
-class MockPWM:
-    def duty_u16(self, val): pass
-
-
-class MockLMP:
-    pass
 
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
@@ -87,38 +80,42 @@ def test_ph_calibration():
     print("PASS  test_ph_calibration")
 
 
-def test_ec_ntc():
-    # At 25 °C, NTC = R0; divider with 3.3 V supply → V = 1.65 V
-    t = ec_sensor._ntc_temp_c(MockADS(voltages={1: 1.65}), 3.3)
-    assert t is not None and abs(t - 25.0) < 0.5, f"NTC 25 °C: got {t}"
+class FakeI2C:
+    """EZO-EC stand-in: logs every write, answers reads from a queue of (status, text)."""
+    def __init__(self, replies):
+        self.writes, self._replies = [], list(replies)
+    def writeto(self, addr, buf):
+        assert addr == 0x64
+        self.writes.append(bytes(buf).decode())
+    def readfrom(self, addr, n):
+        status, text = self._replies.pop(0)
+        return bytes([status]) + text.encode() + b"\x00" * (n - 1 - len(text))
 
-    assert ec_sensor._ntc_temp_c(MockADS(voltages={1: 0.0}), 3.3) is None, "zero V → None"
-    assert ec_sensor._ntc_temp_c(MockADS(voltages={1: 3.3}), 3.3) is None, "rail V → None"
 
-    print("PASS  test_ec_ntc")
+def test_ec_ezo():
+    # Temperature is passed on, EC is the first field, the circuit goes back to sleep
+    bus = FakeI2C([(1, ""), (1, "1413.0,707,0.00,1.000")])
+    assert ec_sensor.read(EZO(bus), temp_c=18.4) == 1413.0
+    assert bus.writes == ["i", "T,18.4", "R", "Sleep"], bus.writes
 
+    # No temperature available: no T command
+    bus = FakeI2C([(1, "845.2")])
+    assert ec_sensor.read(EZO(bus)) == 845.2
+    assert bus.writes == ["i", "R", "Sleep"], bus.writes
 
-def test_ec_temp_compensation():
-    cal = {"cell_constant": 1.0, "ref_voltage": 1.65, "ref_temp_c": 25.0}
+    # Still processing once, then the reading arrives
+    bus = FakeI2C([(254, ""), (1, "12.5")])
+    assert ec_sensor.read(EZO(bus)) == 12.5
 
-    # At 35 °C, raw conductance is ~20 % high; compensation must recover the ref value.
-    # Reverse-engineer the AIN3 voltage that yields ec_raw = 1413 * 1.2.
-    ec_raw_35 = 1413.0 * 1.2
-    v_diff = ec_raw_35 * ec_sensor.tia_gain / 1e6 if hasattr(ec_sensor, "tia_gain") \
-             else ec_raw_35 * 35000.0 / 1e6
-    v_out = cal["ref_voltage"] + v_diff
+    # Error status or dead bus -> None, and still told to sleep
+    bus = FakeI2C([(2, "")])
+    assert ec_sensor.read(EZO(bus)) is None
+    assert bus.writes[-1] == "Sleep"
+    class DeadBus:
+        def writeto(self, *a): raise OSError(5)
+    assert ec_sensor.read(EZO(DeadBus())) is None
 
-    # NTC voltage at 35 °C from Steinhart-Hart (matches ec.py constants)
-    r_ntc_35 = ec_sensor._NTC_R0 * math.exp(
-        ec_sensor._NTC_B * (1 / 308.15 - 1 / 298.15))
-    v_ntc_35 = ec_sensor._NTC_VCC * r_ntc_35 / (r_ntc_35 + ec_sensor._PULLUP_R)
-
-    ads = MockADS(voltages={3: v_out, 1: v_ntc_35})
-    result = ec_sensor.read(ads, MockLMP(), cal, MockPWM(), MockPWM())
-    assert result is not None and abs(result - 1413.0) < 2.0, \
-        f"EC temp compensation at 35 °C: got {result}"
-
-    print("PASS  test_ec_temp_compensation")
+    print("PASS  test_ec_ezo")
 
 
 def test_soil_calibration():
@@ -172,7 +169,7 @@ def test_light_scaling():
 
 if __name__ == "__main__":
     failures = 0
-    tests = [test_ph_calibration, test_ec_ntc, test_ec_temp_compensation,
+    tests = [test_ph_calibration, test_ec_ezo,
              test_soil_calibration, test_probe_temp, test_light_scaling]
     for t in tests:
         try:

@@ -37,13 +37,15 @@ Source: `hardware/docs/schematic.md` (v1 board).
 | GP1 | UART0 RX | Debug header HDR1 pin 2 |
 | GP2 | I2C1 SDA | ADS1115 (0x48) + VEML7700 (0x10); 4.7 kΩ pull-up R10 |
 | GP3 | I2C1 SCL | ADS1115 + VEML7700; 4.7 kΩ pull-up R11 |
-| GP4–GP7 | free | J11 solder holes 1–4; reserved for a v2 EC front-end. Not connected to anything on the v1 board — the LMP91200 SPI code in firmware has no hardware |
+| GP4 | I2C0 SDA | J11 hole 1: Atlas EZO-EC on its isolated carrier (0x64); add a 4.7 kΩ pull-up to 3.3 V |
+| GP5 | I2C0 SCL | J11 hole 2: EZO-EC; add a 4.7 kΩ pull-up to 3.3 V |
+| GP6, GP7 | free | J11 solder holes 3–4 |
 | GP8 | 1-Wire | DS18B20, Wago W1 (J2); 4.7 kΩ pull-up R5 |
 | GP9 | DHT_DATA | DHT22, Wago W2 (J3); 10 kΩ pull-up R6 |
 | GP10 | RELAY1_DRV | K1 via Q1 (BC817) + 1 kΩ R8 |
 | GP11 | PIR_OUT | PIR output + wake IRQ, Wago W3 (J4); 10 kΩ pull-up R9 |
 | GP12 | PIR_EN_N | PIR power gate Q2 (BSS84): LOW = PIR on; R17 pulls it off at boot |
-| GP13, GP14 | not connected | were the EC excitation PWM outputs; EC is not on the v1 board |
+| GP13, GP14 | not connected | were the LMP91200 EC excitation outputs (part EOL, removed) |
 | GP15 | RELAY2_DRV | K2 via Q3 (BC817) + 1 kΩ R18 |
 | GP16 | W4_SIG | Wago W4 (J5), generic digital (e.g. float switch) |
 | GP17 | W5_SIG | Wago W5 (J6), generic digital |
@@ -94,6 +96,7 @@ Full shapes: see root `CLAUDE.md`.
 | Sensing (all sensors) | 25 mA | ~25 s |
 | PIR (powered while motion is enabled) | < 0.1 mA | continuous |
 | WiFi active | 80 mA | ~15 s |
+| EZO-EC + isolated carrier, asleep between readings | not yet measured | continuous — measure on the bench |
 | **Average** | **~1.2 mA** | |
 
 10,000 mAh power bank → ~6–11 months depending on WiFi conditions.
@@ -102,7 +105,7 @@ Full shapes: see root `CLAUDE.md`.
 
 **pH** (2-point): use pH 4.0 and pH 7.0 buffer solutions. Record mV at each point. Update `ph_cal` in config.json.
 
-**EC** (needs an EC front-end — not on the v1 board, keep `ec` disabled): use 1413 µS/cm standard solution. Set `ec_gain` in config.json to normalize reading.
+**EC** (Atlas EZO-EC on J11, I2C0): the calibration and probe K are stored on the EZO itself. Switch it to I2C mode once, then calibrate from the REPL: `docs/SENSOR_CALIBRATION.md` → EC. `sensors.ec.temp_field` picks the reading used for temperature compensation (default `probe_temp_c`).
 
 **Soil moisture**: `dry_count` = raw ADC count in dry air; `wet_count` = raw count in water. Update `calibration.soil` in config.json.
 
