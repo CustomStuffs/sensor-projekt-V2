@@ -49,7 +49,7 @@ def swap(ref, lib, name, value, fallback_pad=None):
     for p in new.Pads():
         p.SetNet(nets.get(p.GetNumber()) or nets.get(fallback_pad))
     b.Delete(old)
-swap("J1", "Connector_Coaxial", "BNC_TEConnectivity_1478035_Horizontal", "1-1478035-0", "2")   # all shell pads = shield
+swap("J1", "Connector_Coaxial", "BNC_TEConnectivity_1478035_Horizontal", "R141426168", "2")   # all shell pads = shield; TE 1-1478035-0 obsolete, vertical Radiall R141.426.168 fits the same holes
 # push-in instead of screw terminals, same Wago 2601 family as the sensor ports
 swap("J8", "TerminalBlock_WAGO", "TerminalBlock_WAGO_2601-1104_1x04_P3.50mm_Horizontal", "Wago-EC4pin")
 swap("J9", "TerminalBlock_WAGO", "TerminalBlock_WAGO_2601-1102_1x02_P3.50mm_Horizontal", "Wago-Power")
@@ -69,7 +69,7 @@ for r in ("J7", "J10"):
     model(r, "Wago_236-403.step", (13.1, 0, 0))
 for r in ("K1", "K2"):
     model(r, "Omron_G2RL-14-E.step", (3.75, -12.2, 0))       # -14-E = sealed -1-E, same body/pins
-model("J1", "TE_BNC_1-1478035-0.step", (0, 16.9, 13.1), (-90, 0, 180))   # housing base at model y=-13.1
+model("J1", "TE_BNC_1-1478035-0.step", (0, 16.9, 13.1), (-90, 0, 180))   # housing base at model y=-13.1; still the old right-angle TE model, the fitted Radiall is vertical
 
 # ── mounting holes (M3, no copper) ─────────────────────────────────────────
 for i, (x, y) in enumerate([(3.5, 3.5), (3.5, 96.5), (96.5, 96.5), (96.5, 3.5)], 1):

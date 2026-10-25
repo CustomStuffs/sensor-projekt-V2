@@ -27,7 +27,8 @@ The clear lid lets you see the status LED without drilling.
 | Entry | Part | IP rating | Cable dia. | Qty | Notes |
 |-------|------|-----------|-----------|-----|-------|
 | Wago sensor cables | Wiska ClikPlug M16 | IP68 | 4–8 mm | 5 | One per sensor port W1–W5 (J2–J6) |
-| NTC probe cable (J8) | Wiska ClikPlug M16 | IP68 | 4–8 mm | 1 | 2 wires used in v1 (EC wires unused); M20 if a 4-wire EC probe cable is kept for v2 |
+| NTC probe cable (J8) | Wiska ClikPlug M16 | IP68 | 4–8 mm | 1 | 2 wires (NTC) |
+| EC probe cable | Wiska ClikPlug M16 | IP68 | 4–8 mm | 1 | To the EZO-EC isolated carrier inside the box; pass the cable through the gland before fitting the SMA plug, or use a panel-mount SMA bulkhead |
 | USB-C power | Bulgin PX0441/B/4M00 | IP68 | Panel mount | 1 | 5V input feedthrough |
 | pH BNC external | Amphenol 31-221-RFX | IP67 | Panel mount | 1 | External probe connector |
 | Relay mains cables (W6, W7) | Wiska ClikPlug M20 | IP68 | 8–14 mm | 2 | 230 VAC load cables; enter on the MAINS side of the box, away from sensor glands |
@@ -44,7 +45,7 @@ Heights above the top of the PCB, from the vendor 3D models (`kicad/3d/`):
 
 | Part | Where on the board | Height |
 |------|--------------------|--------|
-| BNC J1 (pH) | left edge, y 44–60, opening points out of the left edge | ≈ 19.2 mm (tallest) |
+| BNC J1 (pH) | left edge, centre (7.6, 52), 12 × 12 mm body, opening points **up** (Radiall R141.426.168, vertical) | ≈ 22 mm (tallest) |
 | Relays K1/K2 | right half, x 67–80 | 15.7 mm |
 | Wago 2601 (J2–J6, J8, J9) | bottom edge row + J9 at the top edge | ≈ 15.1 mm, orange levers reach ~0.8 mm past the board edge |
 | Pico WH on sockets | centre, USB-C at the top edge (x ≈ 40) | ≈ 8.5 mm socket + Pico + USB plug |
@@ -59,11 +60,11 @@ Heights above the top of the PCB, from the vendor 3D models (`kicad/3d/`):
 
 ## BNC Panel Mount
 
-The PCB uses a right-angle PCB-mount BNC (TE 1-1478035-0) at the left board edge for internal connection. The external BNC on the enclosure wall is a separate panel-mount connector connected via a short RG174 coaxial pigtail (50–100 mm).
+The PCB uses a vertical PCB-mount BNC (Radiall R141.426.168, fitted on the footprint of the obsolete right-angle TE 1-1478035-0) near the left board edge for internal connection; it points up toward the lid. The external BNC on the enclosure wall is a separate panel-mount connector connected via a short RG174 coaxial pigtail (50–100 mm).
 
 1. Drill a 10 mm hole in the enclosure wall at the BNC position
 2. Insert panel-mount BNC (Amphenol 31-221-RFX), secure with lock nut and washer
-3. Solder a 75–100 mm RG174 pigtail: center conductor to PCB BNC center pin, shield to PCB BNC shell / VREF_MID trace
+3. Make a 75–100 mm RG174 pigtail with a BNC plug that mates with the PCB BNC J1. Alternative without J1: leave J1 unfitted and solder the pigtail into its holes (center conductor → square pad 1, braid → one of the four shield holes = VREF_MID)
 4. Apply silicone sealant around the BNC nut on the outside
 
 ---
