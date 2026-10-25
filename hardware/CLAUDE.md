@@ -13,10 +13,11 @@ PCB design for the Pico W sensor hub. This subproject owns all electrical design
 | `docs/pcb_guidelines.md` | Layout rules: analog zone, relay clearance, ground plane |
 | `docs/enclosure.md` | Enclosure, cable glands, vent plug, PCB envelope (heights, wire entries, light-pipe window) |
 | `docs/footprints.md` | Footprint + 3D model per part |
+| `docs/test_plan.md` | Per-board QC: inspection, unpowered checks, mains insulation test, power-up, functional tests, burn-in, record sheet. Every board passes it before mains use |
 | `kicad/sensor_hub.*` | KiCad 10 project — generated/maintained by `tools/` (see KiCad Note) |
 | `kicad/3d/` | Vendor STEP models (not in git; download list in `kicad/3d/README.md`) |
 | `tools/` | Schematic wiring, placement, routing and JLCPCB export scripts |
-| `fab/` | JLCPCB order files: `gerbers.zip`, `bom_jlc.csv`, `cpl_jlc.csv` (regenerate with `tools/jlc_export.py`) |
+| `fab/` | JLCPCB order files: `gerbers.zip`, `bom_jlc.csv`, `cpl_jlc.csv` (SMD only); `bom_jlc_full.csv`, `cpl_jlc_full.csv` (SMD + THT, `--full`) — regenerate with `tools/jlc_export.py` |
 
 An empty V1 skeleton also exists at `../PCB/V1 pico sensorhub/` (historical, ignore).
 
@@ -49,14 +50,14 @@ An empty V1 skeleton also exists at `../PCB/V1 pico sensorhub/` (historical, ign
 - Relay coils driven from VSYS (5V), not 3V3
 
 ### BNC connector (left board edge)
-- Right-angle PCB-mount BNC at board edge
+- Footprint: TE 1-1478035-0 right-angle pattern at the board edge. That part is obsolete (Oct 2026); fit the vertical Radiall R141.426.168 (Mouser 501-R141426168), which fits the same holes and points up (~22 mm). Check availability of any connector before putting it in the design.
 - 10 MΩ input resistor + BAV99 ESD protection before op-amp
 - BNC shield connects to VREF (1.65V virtual mid-rail), NOT to GND — this shifts the pH electrode's ±414 mV output into the ADS1115's positive input range
 
 ### Terminals, light sensor, EC
 - Every wire connection is a Wago push-in terminal: 2601 family (3.5 mm) for all SELV ports incl. J8 (NTC) and J9 (5 V in), 236-403 for mains. No screw terminals.
 - U6 (VEML7700) sits under a light pipe at (45.0, 73.45) mm with three M2 holder holes H5–H7 (r = 7 mm). Keep that area free of tall parts.
-- EC measurement is not in v1: the LMP91200 front-end (U3, R15, R16, C3, C4, C5) was removed; those designators are retired. GP13/GP14 are unused, GP4–GP7 stay free on J11 for a v2 AD5933.
+- EC is a requirement. The on-board LMP91200 front-end (U3, R15, R16, C3, C4, C5) was removed (EOL); those designators are retired and GP13/GP14 are unused. v1 measures EC with an off-board Atlas EZO-EC on its electrically isolated carrier, on I2C0 via the J11 holes (1 = GP4 SDA, 2 = GP5 SCL, 14 = 3V3, 15 = GND). Keep GP4/GP5 free on J11 and keep the isolation: the EC and pH probes share the same water.
 
 ### General
 - 2-layer FR4, 1.6 mm, ENIG finish recommended
@@ -78,5 +79,5 @@ The `kicad/` files are KiCad 10 format and are generated/maintained by the scrip
 - `wire_sch.py` — net labels / no-connects on every schematic pin (net table at the top). Idempotent.
 - `place_pcb.py` — outline, holes (H1–H7), isolation slots, rule areas, footprint swaps and placement, silkscreen labels, 3D model links. Idempotent; recreates all zones, leaves tracks alone, so rerun `autoroute.sh` (or `route_pcb.py finish x x` if only labels moved) afterwards. Optional arg: board file path (for testing on a copy).
 - `route_pcb.py` + `autoroute.sh` — hand-routed MAINS, NODE_A, 3V3_ANA at U2 and the J11 spare GPIOs, Freerouting for the rest (~1-25 min), dangling-via cleanup, `fixclear` (trims tracks Freerouting leaves a few µm under the clearance by 0.01 mm), GND / GND_ANA / guard pours, exposed-guard mask opening. Don't add clearance margin for the Freerouting export instead: it chokes the 0.5 mm-pitch U2 and the J11 gaps. After only moving labels: `place_pcb.py`, then `route_pcb.py finish x x` to rebuild the pours. Java 25 + Freerouting 2.4.1 are cached in `~/.cache/sensor-hub-tools`.
-- `jlc_export.py` — JLCPCB order files in `fab/`: `gerbers.zip`, `bom_jlc.csv`, `cpl_jlc.csv`. JLCPCB assembles only the SMD parts (top side); all THT parts are hand-soldered. LCSC numbers live in the script (keyed by value + footprint) and in the `lcsc` column of `docs/bom.csv`; a new SMD part without an entry stops the export. Check part orientation in JLCPCB's placement preview before ordering (SOT-23, SOT-23-5, MSOP-10, SOD-123, VEML7700).
+- `jlc_export.py` — JLCPCB order files in `fab/`: `gerbers.zip`, `bom_jlc.csv`, `cpl_jlc.csv`. Default: JLCPCB assembles only the SMD parts (top side); all THT parts are hand-soldered. `--full` also writes `bom_jlc_full.csv` / `cpl_jlc_full.csv` with the THT parts (LCSC numbers in `LCSC_THT`, keyed by footprint; U1 becomes two 1×20 female headers U1A/U1B, the Pico WH is plugged in by hand). THT rotations (`ROT_THT`) are not verified yet — check every THT part in the placement preview before the first full-assembly order. J1 (Radiall BNC) and the Wago 2601-1103 were pre-order at JLCPCB on 2026-10-25. LCSC numbers live in the script (keyed by value + footprint) and in the `lcsc` column of `docs/bom.csv`; a new SMD part without an entry stops the export. Check part orientation in JLCPCB's placement preview before ordering (SOT-23, SOT-23-5, MSOP-10, SOD-123, VEML7700).
 - pcbnew (KiCad 10.0.6) Python quirks: iterate `b.Tracks()` / `b.Drawings()` by index (their iterators are broken) and test items with `GetClass()`, not `isinstance` (they come back as plain `BOARD_ITEM`); use `b.Delete()`, not `b.Remove()` (segfaults on filled boards); give a `SHAPE_POLY_SET` to `ZONE.SetOutline()` with `thisown = False`, otherwise saving segfaults and truncates the board file; do nothing but save after `ImportSpecctraSES` (it breaks the wrappers for the rest of the process).
