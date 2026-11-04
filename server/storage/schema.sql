@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS commands (
     action     TEXT NOT NULL,
     duration_s INTEGER,
     relay      INTEGER NOT NULL DEFAULT 1,   -- on-board relay: 1 = K1 (GP10), 2 = K2 (GP15)
+    params     TEXT,                         -- JSON object or NULL (calibration commands)
+    result     TEXT,                         -- JSON object the device sent with its ack, or NULL
     created_at INTEGER NOT NULL,
     acked_at   INTEGER
 );

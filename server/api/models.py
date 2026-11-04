@@ -40,11 +40,17 @@ class ReadingsUploadResponse(BaseModel):
 RelayNo = Literal[1, 2]   # on-board relays: 1 = K1 (GP10), 2 = K2 (GP15)
 
 
+# relay_on / relay_off switch a relay; read_raw, set_calibration and ec_cal drive the
+# dashboard calibration wizard (params shapes in the root CLAUDE.md).
+CommandAction = Literal["relay_on", "relay_off", "read_raw", "set_calibration", "ec_cal"]
+
+
 class CommandRequest(BaseModel):
     device_id: str
-    action: Literal["relay_on", "relay_off"]
+    action: CommandAction
     duration_s: Optional[int] = None
     relay: RelayNo = 1
+    params: Optional[dict] = None
 
 
 class CommandResponse(BaseModel):
@@ -57,14 +63,27 @@ class CommandItem(BaseModel):
     action: str
     duration_s: Optional[int] = None
     relay: int = 1
+    params: Optional[dict] = None
 
 
 class CommandListResponse(BaseModel):
     commands: list[CommandItem]
 
 
+class AckRequest(BaseModel):
+    result: Optional[dict] = None
+
+
 class AckResponse(BaseModel):
     ok: bool
+
+
+class CommandStatus(BaseModel):
+    id: int
+    action: str
+    relay: int
+    acked: bool
+    result: Optional[dict] = None
 
 
 class DeviceItem(BaseModel):

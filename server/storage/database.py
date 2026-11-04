@@ -33,6 +33,8 @@ async def _migrate(conn: aiosqlite.Connection):
         "ALTER TABLE readings ADD COLUMN water_level REAL",
         "ALTER TABLE commands ADD COLUMN relay INTEGER NOT NULL DEFAULT 1",   # two relays; old rows = relay 1
         "ALTER TABLE readings ADD COLUMN probe_temp_c REAL",                  # NTC probe on J8
+        "ALTER TABLE commands ADD COLUMN params TEXT",                        # JSON, calibration commands
+        "ALTER TABLE commands ADD COLUMN result TEXT",                        # JSON, sent with the ack
     ]
     for sql in migrations:
         try:

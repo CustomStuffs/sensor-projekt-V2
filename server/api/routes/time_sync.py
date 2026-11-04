@@ -27,5 +27,10 @@ async def post_time(req: TimeSyncRequest):
 
     return TimeSyncResponse(
         unix_ts=now,
-        config={"interval_s": POLL_INTERVAL_S, "relay_schedule": schedule}
+        config={
+            "interval_s": POLL_INTERVAL_S,
+            "relay_schedule": schedule,
+            # schedule times are local: the Pi's time zone (timedatectl set-timezone Europe/Zurich)
+            "utc_offset_s": time.localtime(now).tm_gmtoff,
+        }
     )

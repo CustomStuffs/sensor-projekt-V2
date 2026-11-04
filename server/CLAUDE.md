@@ -42,7 +42,8 @@ server/
 │   └── routes/
 │       ├── readings.py  # POST /api/readings, GET /api/readings
 │       ├── time_sync.py # POST /api/time
-│       └── commands.py  # POST /api/commands, GET /api/commands, POST /api/commands/{id}/ack
+│       └── commands.py  # POST /api/commands, GET /api/commands (long poll), GET /api/commands/{id},
+│                        # POST /api/commands/{id}/ack
 ├── storage/
 │   ├── database.py      # aiosqlite connection pool + query helpers
 │   └── schema.sql       # table definitions (run once on startup)
@@ -54,7 +55,7 @@ server/
 
 - `devices` — one row per device_id, updated on each contact
 - `readings` — append-only, UNIQUE(device_id, ts) enforces idempotency
-- `commands` — pending/acked relay commands; acked_at=NULL means pending; `relay` = 1 | 2 (on-board relay, default 1; added by the migration in `storage/database.py` for existing DBs)
+- `commands` — pending/acked commands; acked_at=NULL means pending; `relay` = 1 | 2 (on-board relay, default 1); `params` / `result` = JSON text (calibration commands; the device's ack result). Columns added by the migrations in `storage/database.py` for existing DBs
 - `device_config.relay_schedule` — JSON list of schedule slots, each with an optional `relay` (1 | 2, validated by `ScheduleSlot`)
 
 Full schema: `storage/schema.sql`
@@ -64,8 +65,14 @@ Full schema: `storage/schema.sql`
 All endpoints and their exact JSON shapes are in the root `CLAUDE.md`. The server must:
 - Respond to `POST /api/time` before accepting readings (Pico W depends on ordering)
 - Silently ignore duplicate readings (same device_id + ts)
-- Return pending commands on `GET /api/commands` (acked_at IS NULL)
-- Mark commands delivered when `POST /api/commands/{id}/ack` is called
+- Return pending commands on `GET /api/commands` (acked_at IS NULL); with `wait=N` hold the request until a command for that device is posted or N s pass (one `asyncio.Event` per waiting request in `commands._waiters`, set by `POST /api/commands`)
+- `GET /api/commands` updates `devices.last_seen` (the dashboard shows always-online hubs as online); `POST /api/commands` must not
+- Mark commands delivered when `POST /api/commands/{id}/ack` is called, storing the optional `result`
+- `POST /api/time` sends `utc_offset_s` = the Pi's current UTC offset (set the Pi's time zone)
+
+## Tests
+
+`pip install -r requirements-dev.txt && pytest` (in `server/`): long poll, results, time sync.
 
 ## Static Files
 
