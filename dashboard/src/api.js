@@ -18,4 +18,19 @@ export const api = {
     { device_id: deviceId, action: "relay_off", relay }),
   getSchedule:  (deviceId)                  => req("GET",  `/api/schedule/${deviceId}`),
   saveSchedule: (deviceId, schedule)        => req("POST", `/api/schedule/${deviceId}`, { schedule }),
+  command:  (deviceId, action, params)      => req("POST", "/api/commands",
+    { device_id: deviceId, action, params }),
+  commandStatus: (id)                       => req("GET", `/api/commands/${id}`),
+
+  // Poll a queued command until the device acks it. Resolves the status
+  // ({ acked, result }); { acked: false } after timeoutMs (hub asleep or offline).
+  async waitForAck(id, timeoutMs = 30_000) {
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      const st = await this.commandStatus(id);
+      if (st.acked) return st;
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    return { acked: false };
+  },
 };

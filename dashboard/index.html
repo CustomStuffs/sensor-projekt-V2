@@ -58,8 +58,8 @@
           </div>
           <div class="relay-row">
             <label for="relay-duration">ON for</label>
-            <input type="number" id="relay-duration" value="300" min="1" max="600" />
-            <span>seconds</span>
+            <input type="number" id="relay-duration" value="5" min="1" max="120" />
+            <span>minutes</span>
           </div>
         </div>
         <div id="relay-status"></div>
@@ -112,6 +112,31 @@
           <div id="schedule-status"></div>
           <button id="btn-save-schedule">Save Schedule</button>
         </div>
+      </div>
+    </section>
+
+    <section id="calibration-section">
+      <h2>Calibration</h2>
+      <div id="cal-start">
+        <div class="form-row">
+          <select id="cal-sensor">
+            <option value="ph">pH electrode</option>
+            <option value="soil">Soil moisture sensor</option>
+            <option value="ec">EC probe</option>
+          </select>
+          <button id="btn-cal-start">Start</button>
+        </div>
+        <p id="cal-done"></p>
+      </div>
+      <div id="cal-wizard" class="hidden">
+        <h3 id="cal-title"></h3>
+        <p id="cal-text"></p>
+        <div class="form-row">
+          <button id="btn-cal-measure">Measure</button>
+          <button id="btn-cal-next">Next</button>
+          <button id="btn-cal-cancel">Cancel</button>
+        </div>
+        <p id="cal-status"></p>
       </div>
     </section>
   </main>

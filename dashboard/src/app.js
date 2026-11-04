@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { initChart, updateChart } from "./charts.js";
 import { initRelay, reloadSchedule } from "./relay.js";
+import { initCalibration } from "./calibrate.js";
 
 let currentDevice = null;
 let currentHours = 24;
@@ -27,9 +28,15 @@ async function loadDevices() {
   }
 }
 
+// An always-online hub long-polls the station, so it is "seen" at least every ~30 s.
+const ONLINE_WINDOW_S = 90;
+
 function updateLastSeen(ts) {
   const el = document.getElementById("last-seen");
-  el.textContent = ts ? "Last seen: " + new Date(ts * 1000).toLocaleString() : "";
+  const online = ts && Date.now() / 1000 - ts < ONLINE_WINDOW_S;
+  el.classList.toggle("online", !!online);
+  el.textContent = online ? "● Online"
+                 : ts ? "Last seen: " + new Date(ts * 1000).toLocaleString() : "";
 }
 
 async function refresh() {
@@ -48,6 +55,7 @@ async function refresh() {
 document.addEventListener("DOMContentLoaded", async () => {
   initChart();
   initRelay(getDeviceId);
+  initCalibration(getDeviceId);
 
   await loadDevices();
   await refresh();

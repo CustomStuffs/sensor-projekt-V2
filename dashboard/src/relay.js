@@ -7,31 +7,18 @@ export function initRelay(getDeviceId) {
   _getDeviceId = getDeviceId;
 
   document.querySelectorAll(".btn-relay-on").forEach(btn =>
-    btn.addEventListener("click", async () => {
-      const id = _getDeviceId();
-      if (!id) return;
+    btn.addEventListener("click", () => {
       const relay = parseInt(btn.dataset.relay, 10);
-      const duration = parseInt(document.getElementById("relay-duration").value, 10) || 300;
-      try {
-        await api.relayOn(id, relay, duration);
-        flash(`Relay ${relay} ON command queued`, "ok", "relay-status");
-      } catch (e) {
-        flash("Command failed: " + e.message, "err", "relay-status");
-      }
+      const minutes = parseInt(document.getElementById("relay-duration").value, 10) || 5;
+      sendRelay(relay, () => api.relayOn(_getDeviceId(), relay, minutes * 60),
+                `Relay ${relay} is on for ${minutes} min`);
     })
   );
 
   document.querySelectorAll(".btn-relay-off").forEach(btn =>
-    btn.addEventListener("click", async () => {
-      const id = _getDeviceId();
-      if (!id) return;
+    btn.addEventListener("click", () => {
       const relay = parseInt(btn.dataset.relay, 10);
-      try {
-        await api.relayOff(id, relay);
-        flash(`Relay ${relay} OFF command queued`, "ok", "relay-status");
-      } catch (e) {
-        flash("Command failed: " + e.message, "err", "relay-status");
-      }
+      sendRelay(relay, () => api.relayOff(_getDeviceId(), relay), `Relay ${relay} is off`);
     })
   );
 
@@ -133,6 +120,32 @@ async function saveSchedule() {
     flash("Saved — device receives it on next sync");
   } catch (e) {
     flash("Save failed: " + e.message, "err");
+  }
+}
+
+// Queue a relay command, then show whether the hub carried it out. An always-online hub
+// acks within a second or two; a sleeping (battery) hub only at its next check-in.
+async function sendRelay(relay, send, doneText) {
+  if (!_getDeviceId()) return;
+  const el = document.getElementById("relay-status");
+  el.className = "pending";
+  el.textContent = `Relay ${relay}: sending…`;
+  try {
+    const { id } = await send();
+    const st = await api.waitForAck(id, 15_000);
+    if (!st.acked) {
+      el.className = "pending";
+      el.textContent = `Relay ${relay}: waiting for the hub, it switches at its next check-in`;
+    } else if (st.result && st.result.ok === false) {
+      el.className = "err";
+      el.textContent = `Relay ${relay}: ${st.result.error}`;
+    } else {
+      el.className = "ok";
+      el.textContent = doneText;
+    }
+  } catch (e) {
+    el.className = "err";
+    el.textContent = "Command failed: " + e.message;
   }
 }
 

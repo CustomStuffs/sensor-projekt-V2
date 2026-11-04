@@ -26,7 +26,7 @@ export function initChart() {
         y:  { position: "left",  title: { display: true, text: "Primary" } },
         y2: { position: "right", title: { display: true, text: "EC / Lux" }, grid: { drawOnChartArea: false } },
       },
-      plugins: { legend: { display: false } },
+      plugins: { legend: { display: true, labels: { color: "#c8ccd6", boxWidth: 14 } } },
     },
   });
 }

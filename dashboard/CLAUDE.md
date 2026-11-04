@@ -21,6 +21,7 @@ dashboard/
 │   ├── api.js       # all fetch() calls to backend — one function per endpoint
 │   ├── charts.js    # Chart.js setup, dataset management, sensor toggles
 │   ├── relay.js     # relay manual button + automation rule editor UI
+│   ├── calibrate.js # calibration wizard (pH, soil, EC) over read_raw / set_calibration / ec_cal
 │   └── app.js       # page init, device selector, wires everything together
 └── styles/
     └── main.css
@@ -34,7 +35,9 @@ All base URLs are relative (same host, port 8080). Full shapes in root `CLAUDE.m
 |------|-----------|
 | `GET /api/devices` | `app.js` — populates device selector on load |
 | `GET /api/readings?...` | `api.js` → `charts.js` — fetches data for chart |
-| `POST /api/commands` | `relay.js` — sends manual relay_on / relay_off |
+| `POST /api/commands` | `relay.js` — relay_on / relay_off; `calibrate.js` — read_raw, set_calibration, ec_cal |
+| `GET /api/commands/{id}` | `api.waitForAck()` — polls every 1 s until the hub acks (relay 15 s, calibration 30 s) |
+| `GET/POST /api/schedule/{id}` | `relay.js` — schedule editor |
 
 ## How to Add a New Sensor
 
@@ -44,9 +47,11 @@ All base URLs are relative (same host, port 8080). Full shapes in root `CLAUDE.m
 
 ## Relay UI
 
-- Manual buttons: one ON/OFF row per relay (Relay 1 = W6, Relay 2 = W7) plus a shared duration; sends `POST /api/commands` with `action`, `duration_s` and `relay`
+- Manual buttons: one ON/OFF row per relay (Relay 1 = W6, Relay 2 = W7) plus a shared duration in minutes; sends `POST /api/commands` with `action`, `duration_s` and `relay`, then shows "sending…" → "Relay 1 is on for 5 min" once the hub acks, or "waiting for the hub…" for a sleeping hub
 - Schedule editor: each slot has a relay (column + selector); saved with `relay`, older slots without it show as relay 1
-- Status indicator: shows last known relay state (derived from most recent command)
+- Status indicator: result of the last click (from the ack)
+- Header: "● Online" when the device's `last_seen` is under 90 s old (always-online hubs long-poll), else "Last seen: …"
+- Chart legend is on (one entry per ticked sensor)
 - Rule display: read-only view of `relay_rules` from latest device config (future feature)
 
 ## Rules

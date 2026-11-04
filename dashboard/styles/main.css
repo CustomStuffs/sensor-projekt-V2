@@ -29,6 +29,7 @@ select {
 }
 
 #last-seen { font-size: 0.8rem; color: #888; }
+#last-seen.online { color: #2ecc71; font-weight: 600; }
 
 #error-banner:not(:empty) {
   background: #c0392b;
@@ -210,3 +211,20 @@ h3 { margin-top: 1rem; margin-bottom: 0.6rem; font-size: 0.9rem; color: #888; }
 .flash    { font-size: 0.82rem; }
 .flash.ok  { color: #2ecc71; }
 .flash.err { color: #e74c3c; }
+
+#relay-status { margin-top: 0.6rem; font-size: 0.85rem; min-height: 1.2em; }
+#relay-status.ok, #cal-status.ok, #cal-done { color: #2ecc71; }
+#relay-status.err, #cal-status.err { color: #e74c3c; }
+#relay-status.pending, #cal-status.pending { color: #f0b429; }
+
+#calibration-section { background: #1a1d27; border-radius: 8px; padding: 1rem; }
+#calibration-section h2 { margin-bottom: 0.75rem; }
+#cal-text { margin: 0.4rem 0 0.9rem; max-width: 40rem; line-height: 1.45; }
+#cal-status, #cal-done { margin-top: 0.7rem; font-size: 0.9rem; min-height: 1.2em; }
+#calibration-section button {
+  padding: 0.45rem 1rem; border-radius: 4px; border: 1px solid #3a3d4a;
+  background: #2a2d3a; color: #e0e0e0; cursor: pointer; font-weight: 600;
+}
+#calibration-section button:hover:not(:disabled) { background: #3a3d4a; }
+#calibration-section button:disabled { opacity: 0.45; cursor: default; }
+#btn-cal-next, #btn-cal-start { background: #3a5bef; border-color: #3a5bef; color: #fff; }
