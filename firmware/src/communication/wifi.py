@@ -30,6 +30,16 @@ def connect(ssid, password, timeout_s=20):
     return False
 
 
+def is_connected():
+    return network.WLAN(network.STA_IF).isconnected()
+
+
+def mac_suffix():
+    """Last two MAC bytes as 4 hex digits: names the setup WiFi and the default hub name."""
+    mac = network.WLAN(network.STA_IF).config("mac")
+    return "%02x%02x" % (mac[-2], mac[-1])
+
+
 def disconnect():
     wlan = network.WLAN(network.STA_IF)
     wlan.active(False)

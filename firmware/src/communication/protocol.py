@@ -67,10 +67,23 @@ def poll_commands(server_url, device_id, cfg):
     return []
 
 
-def ack_command(server_url, cmd_id, cfg):
-    """POST /api/commands/<id>/ack."""
+def wait_for_commands(server_url, device_id, cfg, wait_s):
+    """
+    Long poll: GET /api/commands?device_id=...&wait=N. The server holds the request until
+    a command arrives or wait_s passes. Returns the command list (maybe empty), or None if
+    the server can't be reached (the caller backs off instead of retrying at once).
+    """
+    url = server_url.rstrip("/") + f"/api/commands?device_id={device_id}&wait={int(wait_s)}"
+    code, body = _get(url, wait_s + cfg["timeout_s"], 1, 0)
+    if code == 200 and body is not None:
+        return body.get("commands", [])
+    return None
+
+
+def ack_command(server_url, cmd_id, cfg, result=None):
+    """POST /api/commands/<id>/ack, with the command's result dict if there is one."""
     url = server_url.rstrip("/") + f"/api/commands/{cmd_id}/ack"
-    payload = json.dumps({})
+    payload = json.dumps({"result": result} if result is not None else {})
     _post(url, payload, cfg["timeout_s"], cfg["retry_count"], cfg["retry_delay_s"])
 
 

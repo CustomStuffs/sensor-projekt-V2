@@ -1,31 +1,33 @@
 {
-  "device_id": "pico_001",
-  "fw_version": "1.0.0",
+  "device_id": "",
+  "fw_version": "1.1.0",
 
   "wifi": {
-    "ssid": "abc",
-    "password": "12345678",
+    "ssid": "",
+    "password": "",
     "timeout_s": 20
   },
 
   "server": {
-    "url": "http://192.168.1.133:8080",
+    "url": "",
     "timeout_s": 10,
     "retry_count": 3,
     "retry_delay_s": 5
   },
 
-  "poll_interval_s": 60,
+  "poll_interval_s": 1800,
+
+  "power": { "always_on": true },
 
   "sensors": {
     "ph":          { "enabled": false, "ads_channel": 0 },
     "ec":          { "enabled": false, "i2c_addr": 100, "temp_field": "probe_temp_c" },
     "temperature": { "enabled": false },
-    "humidity":    { "enabled": true },
+    "humidity":    { "enabled": false },
     "light":       { "enabled": false },
-    "soil":        { "enabled": true,  "adc_pin": 26 },
+    "soil":        { "enabled": false,  "adc_pin": 26 },
     "motion":      { "enabled": false, "warmup_s": 60 },
-    "water_level": { "enabled": true,  "pin": 16 },
+    "water_level": { "enabled": false,  "pin": 16 },
     "probe_temp":  { "enabled": false, "ads_channel": 1 }
   },
 
@@ -45,15 +47,12 @@
   },
 
   "relay": {
-    "max_on_duration_s": 600
+    "max_on_duration_s": 7200
   },
 
   "relay_schedule": [],
 
-  "relay_rules": [
-    { "sensor": "soil_pct", "op": ">=", "value": 60, "action": "relay_off" },
-    { "sensor": "soil_pct", "op": "<",  "value": 30, "action": "relay_on", "duration_s": 300 }
-  ],
+  "relay_rules": [],
 
   "storage": {
     "buffer_slots": 48

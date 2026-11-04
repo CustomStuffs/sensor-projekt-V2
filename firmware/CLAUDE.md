@@ -59,23 +59,43 @@ Source: `hardware/docs/schematic.md` (v1 board).
 
 ```
 src/
-├── main.py              # scheduler loop — DO NOT put blocking code here
-├── config.json          # user config (WiFi, server URL, intervals, relay rules)
+├── main.py              # boot, setup check, always-online loop or sleep loop
+├── boot.py              # 5 s flash window; BOOTSEL held 2 s → setup.flag
+├── config.json          # user config (WiFi, server URL, intervals, relay rules); factory state = empty WiFi
+├── config_store.py      # load/save config.json (temp file + rename)
+├── setup/portal.py      # setup page on the hub's own WiFi (AP + captive DNS + HTTP)
 ├── sensors/             # one file per sensor, all return float | None
 ├── drivers/             # low-level hardware (I2C, SPI register access)
 ├── communication/       # WiFi, HTTP, time sync
 ├── storage/             # ringbuffer persisted to flash
 ├── power/               # lightsleep + wake IRQ
-└── automation/          # relay rules + schedule (rules.py), per-relay control (control.py)
+└── automation/          # relay rules + schedule (rules.py), per-relay control (control.py),
+                         # calibration commands (remote.py)
 ```
+
+## Run modes (`config.json` → `power.always_on`)
+
+- **`true` (default, mains power)** — `online_loop()`: WiFi stays connected. Every `interval_s` (from the station, default 1800 s): read sensors, `POST /api/time` + `POST /api/readings`, run the sensor rules. Every 60 s (`CONFIG_SYNC_S`): `POST /api/time` again, so a saved schedule arrives within a minute. In between: `GET /api/commands?wait=…` (long poll, ≤ 25 s, cut short by the next reading, sync or relay switch-off), run each command at once and ack it with its result. The schedule is checked every loop. A dashboard click reaches the relay in ~0.1–1 s.
+- **`false` (power bank)** — `sleep_loop()`: the old cycle. Read, connect, ack last cycle's command, sync, upload, `GET /api/commands` once, disconnect, run relays, lightsleep `interval_s`. Commands wait for the next cycle.
+
+Offline (WiFi or station down): readings go into the ring buffer and are sent with the next successful upload; the online loop retries every 10 s without spinning.
+
+## First setup (`setup/portal.py`)
+
+Starts when `wifi.ssid` is empty (factory state), when BOOTSEL is held 2 s during the 5 s boot window (LED blinks quickly; `boot.py` writes `setup.flag`), or when the settings saved last time fail (`setup.check` left by the portal; `portal.verify()` tests WiFi + `POST /api/time` once at the next boot and reopens the portal with the reason).
+- AP `SensorHub-<last 4 MAC hex>`, password `sensorhub`, hub at 192.168.4.1. A tiny DNS server answers every name with 192.168.4.1 and every unknown HTTP path redirects to `/`, so phones open the page by themselves (captive portal).
+- Page: hub name (`device_id`, ASCII letters/digits/`_`/`-`), WiFi (list from a scan, free text allowed), password (empty = keep the saved one for the same WiFi), station address (`192.168.1.50` → `http://192.168.1.50:8080`), sensor checkboxes (`sensors.*.enabled`).
+- Save → `config.json` + `setup.check` → reset. LED blinks slowly while the portal runs. Re-entered setup (WiFi already saved) gives up after 15 min and restarts normally.
+- Empty `device_id` → `hub_<last 4 MAC hex>`.
+
+## Calibration commands (`automation/remote.py`)
+
+`read_raw` (pH volts averaged over 8, soil ADC averaged over 16, EC via the EZO), `set_calibration` (whitelisted numeric keys per sensor, merged into the **file** and the running config — the running config also holds server state that must not be saved), `ec_cal` (EZO `Cal,…`, then `Cal,?`). The ADS1115 / EZO are created on first use, so calibration works before the sensor is enabled. Never raises: errors come back as `{ "ok": false, "error": … }`.
 
 ## API Contract (firmware side)
 
-The Pico W calls these endpoints in order each cycle:
-1. `POST /api/time` → get unix timestamp + config update
-2. `POST /api/readings` → upload buffered readings
-3. `GET /api/commands` → fetch any pending relay commands
-4. `POST /api/commands/{id}/ack` → acknowledge executed commands
+Always-online: `POST /api/time` (each reading + every minute), `POST /api/readings` (each reading), `GET /api/commands?wait=N` (loop), `POST /api/commands/{id}/ack` with `{ "result": … }` right after each command.
+Sleep mode, per cycle: ack last cycle's command → `POST /api/time` → `POST /api/readings` → `GET /api/commands`.
 
 Full shapes: see root `CLAUDE.md`.
 
@@ -83,12 +103,17 @@ Full shapes: see root `CLAUDE.md`.
 
 - Both relays have the same safety timeout (`relay.max_on_duration_s`); `power.sleep()` wakes early for whichever relay's on-time ends first.
 - Commands, schedule slots and `relay_rules` entries take an optional `"relay": 1 | 2`; without it they drive relay 1, so existing configs, schedules and commands are unchanged.
-- Priority **per relay**: server command > schedule > sensor rules. A command for relay 1 does not stop relay 2's rules or schedule in the same cycle. One server command per cycle (acked on the next upload).
+- Priority **per relay**: server command > schedule > sensor rules. A command for relay 1 does not stop relay 2's rules or schedule in the same cycle. Sleep mode: one server command per cycle (acked on the next upload); always-online: every command runs when it arrives.
+- Schedule times are local: UTC + `utc_offset_s` from `POST /api/time`. Nothing fires before the first time sync. A slot fires once on the first check in the 29 minutes after its time (dedupe keyed by relay|time|days).
+- `relay.max_on_duration_s` (factory 7200 = 2 h) caps every command, slot and rule.
 - Example rule for relay 2 in `config.json`: `{ "sensor": "lux", "op": "<", "value": 100, "action": "relay_on", "duration_s": 600, "relay": 2 }`
 - Server and dashboard send `relay` in commands and schedule slots (see root `CLAUDE.md` → API contract).
 - Tests: `python3 firmware/tests/test_relays.py` (desktop, no hardware).
 
-## Power Budget
+## Power Budget (sleep mode, `power.always_on: false`)
+
+Always-online mode keeps WiFi on: ≈ 40–50 mA continuous, meant for a 5 V mains supply.
+
 
 | State | Current | Duration per 30-min cycle |
 |-------|---------|--------------------------|
@@ -113,7 +138,7 @@ Full shapes: see root `CLAUDE.md`.
 
 ## Rules
 
-- No blocking delay longer than 2 s in the main loop
+- No blocking delay longer than 2 s in the main loop, except the command long poll (it is the loop's wait, bounded by the next reading / sync / relay switch-off)
 - Every sensor read must return `None` on error, never raise
 - config.json is the only user-editable file — all tunables go here
-- Desktop tests (no hardware): `python3 firmware/tests/test_calibration.py`, `test_relays.py`, `test_motion.py`
+- Desktop tests (no hardware): `python3 firmware/tests/test_calibration.py`, `test_relays.py`, `test_motion.py`, `test_setup.py`
