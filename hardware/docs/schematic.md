@@ -180,8 +180,8 @@ Both relays are SPDT PCB-mount **Omron G2RL-1-E DC5** (5 V coil ≈ 80 mA from V
 GP10 ── R8(1kΩ) ── Q1(BC817) BASE
 Q1 EMITTER ──────── GND_DIG
 Q1 COLLECTOR ─┬──── K1 coil (–)
-              └──── D2(1N4148) cathode
-K1 coil (+) ──┴──── D2(1N4148) anode ──── VSYS
+              └──── D2(1N4148) anode   (pad 2)
+K1 coil (+) ──┴──── D2(1N4148) cathode (pad 1, band) ──── VSYS
 
 K1 NO  ─── W6 (J7) pin 1
 K1 COM ─── W6 (J7) pin 2
@@ -197,8 +197,8 @@ K1 COM ── R19(100Ω) ── C19(100nF) ── K1 NO
 GP15 ── R18(1kΩ) ── Q3(BC817) BASE
 Q3 EMITTER ──────── GND_DIG
 Q3 COLLECTOR ─┬──── K2 coil (–)
-              └──── D3(1N4148) cathode
-K2 coil (+) ──┴──── D3(1N4148) anode ──── VSYS
+              └──── D3(1N4148) anode   (pad 2)
+K2 coil (+) ──┴──── D3(1N4148) cathode (pad 1, band) ──── VSYS
 
 K2 NC  ─── W7 (J10) pin 1
 K2 COM ─── W7 (J10) pin 2

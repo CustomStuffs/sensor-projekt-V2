@@ -70,7 +70,10 @@ LCSC_THT = {
 # footprint name -> degrees added for THT parts.  All 0 = KiCad rotation as is; NOT
 # verified yet: check every THT part in JLCPCB's placement preview (pin 1, Wago wire
 # entry toward the board edge, BNC centre pin on the square pad) and fill this in.
-ROT_THT = {}
+ROT_THT = {
+    "Relay_SPDT_Omron_G2RL-1-E": 270,                  # preview 2026-10-25: JLC model 90 deg off, +90 put its pins 180 deg wrong (bottom view)
+    "PinHeader_1x04_P2.54mm_Vertical": 90,             # preview 2026-10-25: HDR1 lay across its pins
+}
 
 FULL = "--full" in sys.argv
 
@@ -106,7 +109,9 @@ for f in b.GetFootprints():
             y = sum(pcbnew.ToMM(q.GetPosition().y) for q in pads) / len(pads)
             parts.append((ref + suffix, comment, "PinSocket_1x20_P2.54mm_Vertical", lcsc, x, y, layer, (rot + 90 + ROT_THT.get(fp, 0)) % 360))
         continue
-    parts.append((ref, comment, fp, lcsc, pcbnew.ToMM(p.x), pcbnew.ToMM(p.y), layer, (rot + ROT_THT.get(fp, 0)) % 360))
+    # JLC places THT parts by their centre, KiCad THT footprints sit on pin 1 -> use the pad bounding-box centre
+    xs = [pcbnew.ToMM(q.GetPosition().x) for q in f.Pads()]; ys = [pcbnew.ToMM(q.GetPosition().y) for q in f.Pads()]
+    parts.append((ref, comment, fp, lcsc, (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, layer, (rot + ROT_THT.get(fp, 0)) % 360))
 
 suffix = "_full" if FULL else ""
 
